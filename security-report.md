@@ -52,7 +52,7 @@ The v3 nonce endpoint is a concrete, unauthenticated application route that acce
 ### GHSA metadata status
 - **CWE:** CWE-400 — Uncontrolled Resource Consumption (candidate mapping).
 - **Severity / CVSS:** Provisional Medium, CVSS 3.1 **4.3** (`AV:A/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L`), assuming an adjacent-network peer can reach the receiver. This is a suggested starting score, not an upstream-assigned severity.
-- **Affected versions:** Not established. Determine from the upstream release/tag containing this implementation.
+- **Affected versions:** Confirmed in upstream release tags `v1.18.0`, `v1.18.1`, `v1.18.2`, and `v1.19.0` (same vulnerable collector implementation). The old `v1.17.0` source path does not exist, so do not infer its status from this check.
 - **Patched versions:** None known.
 - **Disclosure readiness:** Strong, reproducible report candidate. The real unauthenticated endpoint and concurrent buffering are confirmed. A measured OOM/crash is not necessary to describe the missing request-size control, but maintainers may ask for practical resource-impact measurements.
 
