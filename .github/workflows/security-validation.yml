@@ -35,6 +35,9 @@ jobs:
       - name: Reproduce LS-001 oversized JSON body collection
         run: cargo test -p localsend --features http security_validation_tests::accepts_twelve_mib_json_body_without_a_size_limit -- --nocapture
 
+      - name: Reproduce LS-001 through the real v3 nonce HTTP endpoint
+        run: cargo test -p localsend --features http --test v2_server test_v3_nonce_endpoint_accepts_oversized_json_body -- --nocapture
+
       - name: Install WebSocket test dependency
         run: python -m pip install websockets==13.1
 
