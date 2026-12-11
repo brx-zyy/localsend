@@ -112,7 +112,7 @@ An attacker able to reach a signaling server that trusts this header can imperso
 ### GHSA metadata status
 - **CWE:** CWE-346 — Origin Validation Error (candidate mapping); CWE-290 may also be considered depending on the advisory taxonomy.
 - **Severity / CVSS:** Not assigned; current client feature state and deployment assumptions materially affect impact.
-- **Affected versions:** Not established. Confirm the upstream release/tag and whether the standalone signaling server is part of supported deployments.
+- **Affected versions:** Confirmed in upstream release tags `v1.18.0`, `v1.18.1`, `v1.18.2`, and `v1.19.0` (same untrusted `X-Forwarded-For` parsing). Confirm whether the standalone signaling server is a supported/deployed component before setting a GHSA package range.
 - **Patched versions:** None known.
 - **Disclosure readiness:** Demonstrated server-side weakness, but not yet GHSA-ready for a general LocalSend client impact claim. Confirm the intended deployment model and whether the signaling feature is enabled in any supported release/configuration.
 
