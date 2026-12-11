@@ -2,8 +2,8 @@
 
 **Repository under test:** `localsend/localsend` (validation fork: `brx-zyy/localsend`)  
 **Validation branch:** `security-validation-ls001-ls002`  
-**Validation commit:** `d90d05955d6bd1b46b93e0ebef2a867251302d20`  
-**Validation run:** [GitHub Actions run 48764680868](https://github.com/brx-zyy/localsend/actions/runs/48764680868)  
+**Validation commit:** `5fb6df37c3ca611eb8ac5085ac60d216a1188ae7`  
+**Validation run:** [GitHub Actions run 48765357195](https://github.com/brx-zyy/localsend/actions/runs/48765357195)  
 **Scope note:** Tests were run against the signaling server and the production JSON-body collector in an isolated GitHub Actions runner. No upstream changes or disclosure were made.
 
 ---
@@ -34,9 +34,10 @@ The regression-style unit test in `packages/core/src/http/server/common/collect_
 The new end-to-end test in `packages/core/tests/v2_server.rs` starts the real HTTP server with the normal router and sends four simultaneous 12 MiB JSON requests to `POST /api/localsend/v3/nonce`. All four receive `400 Bad Request` with `Invalid nonce format`, proving they passed JSON parsing and reached nonce decoding; none is rejected as oversized (`413`). The four requests exercise concurrent buffering of approximately 48 MiB of request payloads.
 
 GitHub Actions result:
-- Workflow: [run 48764680868](https://github.com/brx-zyy/localsend/actions/runs/48764680868)
+- Workflow: [run 48765357195](https://github.com/brx-zyy/localsend/actions/runs/48765357195)
 - Job: `reproduce` — completed successfully.
-- Steps `Reproduce LS-001 oversized JSON body collection` and `Reproduce LS-001 through the real v3 nonce HTTP endpoint` — completed successfully.
+- Both targeted LS-001 tests passed.
+- The complete `cargo test -p localsend --features http` suite also passed: **132 passed, 0 failed**.
 
 ### Security impact
 The v3 nonce endpoint is a concrete, unauthenticated application route that accepts oversized JSON bodies and buffers them before semantic validation. Four concurrent 12 MiB requests were accepted through the real router, demonstrating attacker-controlled memory consumption at the endpoint. The receiver server binds to wildcard interfaces, making this relevant to peers that can reach the receiver over its network.
@@ -123,6 +124,7 @@ An attacker able to reach a signaling server that trusts this header can imperso
 |---|---|---|
 | 12 MiB JSON body through production collector | PASS | No body-size cap in `CollectToJson`; full body is accepted |
 | Four concurrent 12 MiB bodies through real `/v3/nonce` route | PASS | All four reach nonce decoding and return 400, not 413 |
+| Complete core HTTP package regression suite | PASS | 132 passed, 0 failed |
 | Negative-control signaling room | PASS | Different claimed IP produces a separate room |
 | Forged X-Forwarded-For room join | PASS | Attacker can join victim's room by spoofing the header |
 | Attacker OFFER relay | PASS | Server forwards attacker-controlled OFFER data to victim WebSocket |
