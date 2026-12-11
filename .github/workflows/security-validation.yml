@@ -42,6 +42,9 @@ jobs:
       - name: Run complete core HTTP test suite
         run: cargo test -p localsend --features http
 
+      - name: Run signaling server crate tests
+        run: cargo test --manifest-path server/Cargo.toml
+
       - name: Install WebSocket test dependency
         run: python -m pip install websockets==13.1
 
