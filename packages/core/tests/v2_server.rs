@@ -1535,6 +1535,7 @@ async fn test_v3_nonce_endpoint_accepts_oversized_json_body() {
     const BODY_BYTES: usize = 12 * 1024 * 1024;
     let server = start_test_server(None, true, None).await;
     let client = localsend::reqwest::Client::new();
+    let port = server.port;
 
     // Four simultaneous requests exercise concurrent body buffering while
     // staying bounded for CI runners (~48 MiB of request payloads).
@@ -1545,7 +1546,7 @@ async fn test_v3_nonce_endpoint_accepts_oversized_json_body() {
             let response = client
                 .post(format!(
                     "http://127.0.0.1:{}/api/localsend/v3/nonce",
-                    server.port
+                    port
                 ))
                 .header("content-type", "application/json")
                 .body(payload)
