@@ -26,7 +26,7 @@ let bytes = self.collect().await?.to_bytes();
 serde_json::from_slice::<T>(&bytes)
 ```
 
-The body is fully accumulated before JSON parsing. No maximum byte count or streaming rejection is enforced here. The v3 nonce route is reachable without an authentication token and calls this helper before validating the nonce's base64 encoding and length. The HTTP server binds wildcard IPv4 and IPv6 listeners in `start_with_port()`, so the route is reachable from network interfaces where the LocalSend receiver is listening.
+The body is fully accumulated before JSON parsing. No maximum byte count or streaming rejection is enforced here. The v3 nonce route is reachable without an authentication token and calls this helper before validating the nonce's base64 encoding and length. The HTTP server binds wildcard IPv4 and IPv6 listeners in `start_with_port()`, so the route is reachable from network interfaces where the LocalSend receiver is listening. **Transport caveat:** plain HTTP does not require a client certificate. When TLS is enabled while web sharing is disabled, the server requires a client certificate; the unauthenticated attack path therefore applies to plain-HTTP deployments and TLS configurations where client authentication is optional (such as web-share modes).
 
 ### Proof of concept / validation
 The regression-style unit test in `packages/core/src/http/server/common/collect_to_json.rs` sends a 12 MiB JSON body through the production collector and confirms the full value is materialized.
