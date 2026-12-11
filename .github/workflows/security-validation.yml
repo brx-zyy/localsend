@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/security-validation.yml"
       - "packages/core/src/http/server/common/collect_to_json.rs"
+      - "packages/core/tests/**"
       - "server/**"
       - "security-tests/**"
       - "Cargo.toml"
