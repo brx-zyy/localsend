@@ -1524,3 +1524,46 @@ async fn test_pin_too_many_attempts() {
         .await;
     assert_status(result, 429);
 }
+
+
+/// End-to-end proof that the real v3 nonce route parses an oversized JSON body
+/// before rejecting its semantic nonce value. The response is 400 (invalid
+/// nonce), not 413 (body too large), showing that the full JSON payload reached
+/// the route's nonce validation after CollectToJson buffered/deserialized it.
+#[tokio::test]
+async fn test_v3_nonce_endpoint_accepts_oversized_json_body() {
+    const BODY_BYTES: usize = 12 * 1024 * 1024;
+    let server = start_test_server(None, true, None).await;
+    let client = localsend::reqwest::Client::new();
+
+    // Four simultaneous requests exercise concurrent body buffering while
+    // staying bounded for CI runners (~48 MiB of request payloads).
+    let requests = (0..4).map(|_| {
+        let client = client.clone();
+        async move {
+            let payload = format!(r#"{{"nonce":"{}"}}"#, "!".repeat(BODY_BYTES));
+            let response = client
+                .post(format!(
+                    "http://127.0.0.1:{}/api/localsend/v3/nonce",
+                    server.port
+                ))
+                .header("content-type", "application/json")
+                .body(payload)
+                .send()
+                .await
+                .expect("nonce endpoint request failed");
+            assert_eq!(
+                response.status().as_u16(),
+                400,
+                "oversized valid JSON should reach nonce validation, not be rejected by a body-size limit"
+            );
+            let body = response.text().await.unwrap_or_default();
+            assert!(
+                body.contains("Invalid nonce format"),
+                "request did not reach nonce decoding: {body}"
+            );
+        }
+    });
+
+    futures_util::future::join_all(requests).await;
+}
