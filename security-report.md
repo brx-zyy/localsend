@@ -2,8 +2,8 @@
 
 **Repository under test:** `localsend/localsend` (validation fork: `brx-zyy/localsend`)  
 **Validation branch:** `security-validation-ls001-ls002`  
-**Validation commit:** `5fb6df37c3ca611eb8ac5085ac60d216a1188ae7`  
-**Validation run:** [GitHub Actions run 48765357195](https://github.com/brx-zyy/localsend/actions/runs/48765357195)  
+**Validation commit:** `f9f462c4f1d610dd4bbfd8ab085809c19cdd7076`  
+**Validation run:** [GitHub Actions run 48765765654](https://github.com/brx-zyy/localsend/actions/runs/48765765654)  
 **Scope note:** Tests were run against the signaling server and the production JSON-body collector in an isolated GitHub Actions runner. No upstream changes or disclosure were made.
 
 ---
@@ -37,7 +37,8 @@ GitHub Actions result:
 - Workflow: [run 48765357195](https://github.com/brx-zyy/localsend/actions/runs/48765357195)
 - Job: `reproduce` — completed successfully.
 - Both targeted LS-001 tests passed.
-- The complete `cargo test -p localsend --features http` suite also passed: **132 passed, 0 failed**.
+- The complete `cargo test -p localsend --features http` suite passed: **132 passed, 0 failed**.
+- The signaling server crate test suite passed: **3 passed, 0 failed**.
 
 ### Security impact
 The v3 nonce endpoint is a concrete, unauthenticated application route that accepts oversized JSON bodies and buffers them before semantic validation. Four concurrent 12 MiB requests were accepted through the real router, demonstrating attacker-controlled memory consumption at the endpoint. The receiver server binds to wildcard interfaces, making this relevant to peers that can reach the receiver over its network.
@@ -90,7 +91,7 @@ The test at `security-tests/test_signaling_xff.py`:
 6. Confirms the victim receives a JOIN followed by an OFFER containing the attacker's identity, session ID, and exact marker SDP.
 
 GitHub Actions result:
-- Workflow: [run 48758782518](https://github.com/brx-zyy/localsend/actions/runs/48758782518)
+- Workflow: [run 48765765654](https://github.com/brx-zyy/localsend/actions/runs/48765765654)
 - Job: `reproduce` — completed successfully.
 - Step: `Reproduce LS-002 forged X-Forwarded-For room join` — completed successfully.
 
@@ -125,6 +126,7 @@ An attacker able to reach a signaling server that trusts this header can imperso
 | 12 MiB JSON body through production collector | PASS | No body-size cap in `CollectToJson`; full body is accepted |
 | Four concurrent 12 MiB bodies through real `/v3/nonce` route | PASS | All four reach nonce decoding and return 400, not 413 |
 | Complete core HTTP package regression suite | PASS | 132 passed, 0 failed |
+| Signaling server crate tests | PASS | 3 passed, 0 failed |
 | Negative-control signaling room | PASS | Different claimed IP produces a separate room |
 | Forged X-Forwarded-For room join | PASS | Attacker can join victim's room by spoofing the header |
 | Attacker OFFER relay | PASS | Server forwards attacker-controlled OFFER data to victim WebSocket |
