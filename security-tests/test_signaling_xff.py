@@ -61,7 +61,7 @@ async def main():
                 for peer in attacker_hello.get("peers", [])
             ]
             assert "victim-device" in visible, {
-                "expected victim to be visible after spoofing X-Forwarded-For",
+                "error": "expected victim to be visible after spoofing X-Forwarded-For",
                 "received": visible,
                 "hello": attacker_hello,
             }
