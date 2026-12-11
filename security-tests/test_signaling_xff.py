@@ -65,6 +65,11 @@ async def main():
             }
             await attacker.send(json.dumps(offer))
 
+            # The server first notifies existing room members with JOIN.
+            # Consume that expected event before checking the subsequent OFFER.
+            relayed = await receive_json(victim)
+            assert relayed.get("type") == "JOIN", relayed
+            assert relayed.get("peer", {}).get("alias") == "attacker-device", relayed
             relayed = await receive_json(victim)
             assert relayed.get("type") == "OFFER", relayed
             assert relayed.get("peer", {}).get("alias") == "attacker-device", relayed
