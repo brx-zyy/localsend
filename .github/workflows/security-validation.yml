@@ -1,0 +1,66 @@
+name: LocalSend security validation
+
+on:
+  push:
+    branches:
+      - security-validation-ls001-ls002
+    paths:
+      - ".github/workflows/security-validation.yml"
+      - "packages/core/src/http/server/common/collect_to_json.rs"
+      - "server/**"
+      - "security-tests/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Reproduce LS-001 oversized JSON body collection
+        run: cargo test -p localsend --features http security_validation_tests::accepts_twelve_mib_json_body_without_a_size_limit -- --nocapture
+
+      - name: Install WebSocket test dependency
+        run: python -m pip install websockets==13.1
+
+      - name: Start the actual LocalSend signaling server
+        shell: bash
+        run: |
+          cargo run --manifest-path server/Cargo.toml > /tmp/localsend-signaling.log 2>&1 &
+          echo $! > /tmp/localsend-signaling.pid
+          for attempt in $(seq 1 120); do
+            if (echo > /dev/tcp/127.0.0.1/3000) >/dev/null 2>&1; then
+              echo "Signaling server is listening"
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/localsend-signaling.pid)" 2>/dev/null; then
+              cat /tmp/localsend-signaling.log
+              exit 1
+            fi
+            sleep 2
+          done
+          cat /tmp/localsend-signaling.log
+          echo "Signaling server did not become ready"
+          exit 1
+
+      - name: Reproduce LS-002 forged X-Forwarded-For room join
+        run: python security-tests/test_signaling_xff.py
+
+      - name: Print signaling server log
+        if: always()
+        run: cat /tmp/localsend-signaling.log || true
