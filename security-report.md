@@ -2,8 +2,8 @@
 
 **Repository under test:** `localsend/localsend` (validation fork: `brx-zyy/localsend`)  
 **Validation branch:** `security-validation-ls001-ls002`  
-**Validation commit:** `f5fac8ffdaa23d1f608433338c5b7533722b58be`  
-**Validation run:** [GitHub Actions run 48758782518](https://github.com/brx-zyy/localsend/actions/runs/48758782518)  
+**Validation commit:** `d90d05955d6bd1b46b93e0ebef2a867251302d20`  
+**Validation run:** [GitHub Actions run 48764680868](https://github.com/brx-zyy/localsend/actions/runs/48764680868)  
 **Scope note:** Tests were run against the signaling server and the production JSON-body collector in an isolated GitHub Actions runner. No upstream changes or disclosure were made.
 
 ---
@@ -15,7 +15,8 @@ The shared `CollectToJson` implementation consumes an entire Hyper request body 
 
 ### Affected component
 - `packages/core/src/http/server/common/collect_to_json.rs`
-- Callers include JSON request handlers in `packages/core/src/http/server/v2.rs` and `packages/core/src/http/server/v3.rs`.
+- Confirmed live route: `POST /api/localsend/v3/nonce`, dispatched in `packages/core/src/http/server/mod.rs` to `v3::nonce_exchange()` in `packages/core/src/http/server/v3.rs`.
+- Other call sites include v2 registration and upload-preparation handlers.
 
 ### Technical details
 The implementation is effectively:
@@ -25,20 +26,22 @@ let bytes = self.collect().await?.to_bytes();
 serde_json::from_slice::<T>(&bytes)
 ```
 
-The body is fully accumulated before JSON parsing. No maximum byte count or streaming rejection is enforced here. A remote caller able to reach a handler using this helper can therefore cause the process to buffer attacker-controlled request data before the handler validates the parsed fields.
+The body is fully accumulated before JSON parsing. No maximum byte count or streaming rejection is enforced here. The v3 nonce route is reachable without an authentication token and calls this helper before validating the nonce's base64 encoding and length. The HTTP server binds wildcard IPv4 and IPv6 listeners in `start_with_port()`, so the route is reachable from network interfaces where the LocalSend receiver is listening.
 
 ### Proof of concept / validation
-The regression-style test added at `packages/core/src/http/server/common/collect_to_json.rs` starts a local Hyper HTTP/1 server using the production `CollectToJson` implementation, sends a JSON document containing a 12 MiB string, and asserts that the server returns `200 OK` and reports the complete string length.
+The regression-style unit test in `packages/core/src/http/server/common/collect_to_json.rs` sends a 12 MiB JSON body through the production collector and confirms the full value is materialized.
+
+The new end-to-end test in `packages/core/tests/v2_server.rs` starts the real HTTP server with the normal router and sends four simultaneous 12 MiB JSON requests to `POST /api/localsend/v3/nonce`. All four receive `400 Bad Request` with `Invalid nonce format`, proving they passed JSON parsing and reached nonce decoding; none is rejected as oversized (`413`). The four requests exercise concurrent buffering of approximately 48 MiB of request payloads.
 
 GitHub Actions result:
-- Workflow: [run 48758782518](https://github.com/brx-zyy/localsend/actions/runs/48758782518)
+- Workflow: [run 48764680868](https://github.com/brx-zyy/localsend/actions/runs/48764680868)
 - Job: `reproduce` — completed successfully.
-- Step: `Reproduce LS-001 oversized JSON body collection` — completed successfully.
+- Steps `Reproduce LS-001 oversized JSON body collection` and `Reproduce LS-001 through the real v3 nonce HTTP endpoint` — completed successfully.
 
 ### Security impact
-The helper permits unbounded request-body buffering at this layer. If an exposed application endpoint invokes it without an earlier request-size limit, an unauthenticated network peer may consume memory with oversized JSON requests and potentially degrade service availability.
+The v3 nonce endpoint is a concrete, unauthenticated application route that accepts oversized JSON bodies and buffers them before semantic validation. Four concurrent 12 MiB requests were accepted through the real router, demonstrating attacker-controlled memory consumption at the endpoint. The receiver server binds to wildcard interfaces, making this relevant to peers that can reach the receiver over its network.
 
-**Important limitation:** The passing test proves the production collector accepts and buffers 12 MiB. It does not yet prove that a complete, normally configured LocalSend application endpoint can be driven remotely to exhaust memory or crash. Endpoint-level reachability, configuration, concurrency, and practical resource impact still need to be confirmed before describing this as a remotely exploitable denial of service.
+**Remaining limitation:** The test demonstrates concurrent buffering but does not deliberately exhaust the CI runner's memory or crash a LocalSend process. Report the confirmed unbounded allocation behavior and availability risk; do not claim a demonstrated process crash or complete denial of service.
 
 ### Recommended remediation
 - Enforce a configurable maximum body size while streaming, before retaining the complete body.
@@ -48,10 +51,10 @@ The helper permits unbounded request-body buffering at this layer. If an exposed
 
 ### GHSA metadata status
 - **CWE:** CWE-400 — Uncontrolled Resource Consumption (candidate mapping).
-- **Severity / CVSS:** Not assigned; endpoint-level impact is not yet demonstrated.
+- **Severity / CVSS:** Provisional Medium, CVSS 3.1 **4.3** (`AV:A/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L`), assuming an adjacent-network peer can reach the receiver. This is a suggested starting score, not an upstream-assigned severity.
 - **Affected versions:** Not established. Determine from the upstream release/tag containing this implementation.
 - **Patched versions:** None known.
-- **Disclosure readiness:** Candidate only; needs an end-to-end test against an actual enabled application endpoint and a measured impact demonstration.
+- **Disclosure readiness:** Strong, reproducible report candidate. The real unauthenticated endpoint and concurrent buffering are confirmed. A measured OOM/crash is not necessary to describe the missing request-size control, but maintainers may ask for practical resource-impact measurements.
 
 ---
 
@@ -119,6 +122,7 @@ An attacker able to reach a signaling server that trusts this header can imperso
 | Check | Result | What it proves |
 |---|---|---|
 | 12 MiB JSON body through production collector | PASS | No body-size cap in `CollectToJson`; full body is accepted |
+| Four concurrent 12 MiB bodies through real `/v3/nonce` route | PASS | All four reach nonce decoding and return 400, not 413 |
 | Negative-control signaling room | PASS | Different claimed IP produces a separate room |
 | Forged X-Forwarded-For room join | PASS | Attacker can join victim's room by spoofing the header |
 | Attacker OFFER relay | PASS | Server forwards attacker-controlled OFFER data to victim WebSocket |
@@ -129,7 +133,7 @@ An attacker able to reach a signaling server that trusts this header can imperso
 
 There are two reproducible implementation weaknesses, but neither should be submitted as a confirmed high-severity advisory yet.
 
-- **LS-001** is the stronger candidate for further validation: prove the oversized body reaches an enabled application endpoint and measure memory/resource impact under controlled concurrency.
+- **LS-001** is now confirmed at an actual unauthenticated HTTP endpoint, including four concurrent oversized requests. It is the strongest GHSA candidate; avoid claiming a process crash unless separately reproduced.
 - **LS-002** is conclusively reproducible at the standalone signaling-server layer. Its advisory impact depends on whether the signaling service is supported and enabled in a real deployment, and whether a trusted proxy is part of the deployment architecture. Do not claim WebRTC session takeover or file theft based on the current evidence.
 
 Do not publish the validation branch as a fix. It contains test-only changes and this report; it does not remediate either issue.
